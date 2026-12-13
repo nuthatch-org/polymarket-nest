@@ -1,81 +1,97 @@
 # polymarket-nest
 
-A [nuthatch](https://github.com/nuthatch-org/nuthatch) nest: **Polymarket on Polygon**.
+A [nuthatch](https://github.com/nuthatch-org/nuthatch) nest for **Polymarket on Polygon**. It tails
+live `OrderFilled` events from the Polymarket exchanges into SQL on your own machine, from the
+bundled public RPCs, with no API key, and exposes them as a `fills` view with `price` and a
+`BUY`/`SELL` side.
 
-Conditional Tokens, both CTF exchanges, the NegRisk adapter and the Poly v2 exchange, decoded into
-SQL tables on your own machine, with three views over the trades.
+## Two commands
 
-One binary, one config file, no graph-node, no gateway, no query fees.
+```sh
+npx -y nuthatch-indexer init --from https://github.com/nuthatch-org/polymarket-nest
+npx -y nuthatch-indexer dev --dir polymarket-nest --detach --wait-rows --backfill 300
+```
+
+`init --from` clones the nest into `./polymarket-nest`. `dev --backfill 300` indexes the last 300
+blocks, then follows the tip; `--wait-rows` returns once the first row is in. Then:
+
+```sh
+npx -y nuthatch-indexer sql --dir polymarket-nest "select * from fills limit 5"
+npx -y nuthatch-indexer sql --dir polymarket-nest "select block_time, venue, side, price, shares, usdc from fills order by block_number desc limit 10"
+npx -y nuthatch-indexer stop --dir polymarket-nest
+```
+
+From inside `polymarket-nest` the `--dir` flags can be dropped. Without `--backfill`, `dev`
+starts from each contract's deployment block, which is a job for your own archive node
+(`--rpc <url>`), not the public endpoints.
 
 ## What it indexes
 
 **Chain:** `polygon`. **5 contracts**, **67 tables**. Addresses are from Polymarket's
-[deployment page](https://docs.polymarket.com/developers/CTF/deployment-resources), read on 2026-11-13.
+[deployment page](https://docs.polymarket.com/developers/CTF/deployment-resources).
 
-| alias | contract | address |
-|---|---|---|
-| `ctf` | Conditional Tokens | `0x4d97dcd97ec945f40cf65f87097ace5ea0476045` |
-| `exchange` | CTF Exchange | `0xe111180000d2663c0091e4f400237545b87b996b` |
-| `neg_risk_exchange` | NegRisk CTF Exchange | `0xe2222d279d744050d28e00520010520000310f59` |
-| `neg_risk_adapter` | NegRisk Adapter | `0xd91e80cf2e7be2e162c6513ced06f1dd0da35296` |
-| `exchange_v3` | ExchangeV3 Poly v2 (proxy) | `0xe3333700ca9d93003f00f0f71f8515005f6c00aa` |
+| alias | contract | version | address |
+|---|---|---|---|
+| `exchange` | CTF Exchange | v2 | `0xe111180000d2663c0091e4f400237545b87b996b` |
+| `neg_risk_exchange` | NegRisk CTF Exchange | v2 | `0xe2222d279d744050d28e00520010520000310f59` |
+| `exchange_v3` | Exchange V3 (proxy) | v3 | `0xe3333700ca9d93003f00f0f71f8515005f6c00aa` |
+| `ctf` | Conditional Tokens | | `0x4d97dcd97ec945f40cf65f87097ace5ea0476045` |
+| `neg_risk_adapter` | NegRisk Adapter | | `0xd91e80cf2e7be2e162c6513ced06f1dd0da35296` |
 
-## Verified
-
-Measured on 2026-11-13 with nuthatch 5.21.0 on an 18-core M5 Pro, against the two keyless public
-endpoints in `nuthatch.toml`. One run, not a benchmark.
-
-- `nuthatch dev --backfill 2000 --poll-interval 2s` caught up to the tip at block 97,267,110 with
-  **993,419 events in 4 m 40 s** (3,542 events a second). That is about 500 events a block.
-- Peak RSS over the run was 326 MB. Disk after it: 37 MB of sealed segments, 33 MB of hot store.
-- At the tip, polling every 2 s, 60 samples over two minutes read 0 blocks behind 47 times and never
-  more than 3. Neither endpoint rate-limited it while following.
-- Checked against a second endpoint: for blocks 97,265,500 to 97,265,529 the nest holds 10,401
-  rows across its 67 tables, and `eth_getLogs` for the five addresses on Tenderly's gateway returns
-  10,401 logs. `exchange__order_filled` (1,715) and `ctf__transfer_single` (2,317) match one by one.
-- `matches` and `fills` agree: 54,785 `OrdersMatched` rows and 54,785 taker-order rows in `fills`
-  over blocks 97,264,924 to 97,267,180.
-- Three queries over that data, including a top-10 makers by collateral, answered in 46 to 81 ms.
-- A restart was back at the tip in under a second.
-
-## What it does not do
-
-- **Full history is not attempted here.** At about 500 events a block, the 93 million blocks since
-  Conditional Tokens was deployed are a job for your own archive node, not a public endpoint: both
-  public endpoints answered HTTP 429 during a 2,000-block backfill. Pass yours with `--rpc`.
-- **No market names.** `token_id` and `conditionId` are the onchain ids. The question text and
-  outcomes live in Polymarket's API, not in these contracts.
-- **`exchange_v3` is a proxy.** Its current implementation was deployed at block 96,279,044; events
-  before that may use an earlier ABI and are not decoded by this nest.
-- **Amounts are raw units.** pUSD and the outcome tokens both have 6 decimals; divide by 1e6.
-  `tokenId` is a full-width uint256, so use the text column: `tokenId_dec` is NULL.
-- 43 of the 67 tables had no rows in the window measured; they are admin and pause events.
-- The free drpc endpoint refuses JSON-RPC batches over 10, so `dev` narrows its timestamp batches
-  and says so in the log. It works; your own endpoint is quieter.
-
-## Run it
-
-```sh
-nuthatch init --from https://github.com/nuthatch-org/polymarket-nest
-cd polymarket-nest
-nuthatch dev --dir . --backfill 2000 --poll-interval 2s
-nuthatch sql --dir . "SELECT venue, count(*) AS trades, sum(collateral) AS pusd_raw FROM matches GROUP BY venue"
-```
+The three exchanges feed the views. `ctf` and `neg_risk_adapter` (splits, merges, redemptions,
+transfers) are raw tables only; they do not slow the two commands above.
 
 ## Views
 
-- `fills`: one row per `OrderFilled` across the three exchanges. A match emits one row per maker
-  order and one for the taker order, whose taker is the exchange itself (`is_taker_order`).
-- `matches`: one row per `OrdersMatched`, a taker order and what it filled. Count trades and volume
-  here, not in `fills`.
-- `volume_hourly`: matched orders and collateral per venue and hour.
+- `fills`: one row per `OrderFilled` across the three exchanges. Columns: `venue`, `exchange`
+  (address), `version` (`v2`/`v3`), `block_number`, `block_timestamp` (unix seconds),
+  `block_time` (UTC timestamp), `log_index`, `tx_hash`, `order_hash`, `maker`, `taker`, `side`
+  (`BUY`/`SELL`), `token_id` (text), `price` (double, 0 to 1), `shares` and `usdc` (doubles, human
+  units), `collateral` and `fee` (raw integers, 6 decimals), `is_taker_order`.
+- `matches`: one row per `OrdersMatched`, a taker order and what it filled, with `side`
+  `BUY`/`SELL` and raw `collateral` and `shares`. Count trades and volume here.
+- `volume_hourly`: matched orders and raw collateral per venue and hour.
 
-The views are one branch per side with no `CASE` over the amounts, so that `sum(collateral)` stays
-an exact sum the engine can trace to its column.
+### How price and side are derived
+
+`side` is the filled order's `uint8` side: 0 is `BUY` (the maker pays pUSD, `makerAmountFilled`,
+for outcome tokens, `takerAmountFilled`), 1 is `SELL` (the reverse). Both legs have 6 decimals,
+so `price` is pUSD divided by outcome tokens, between 0 and 1; `shares` is the outcome-token leg
+and `usdc` the pUSD leg, each divided by 1e6. `price` is NULL if no shares moved. As in the
+[sample Parquet files](https://subgraphs.nuthatch-indexer.com/pm/), a match yields one row per
+maker order plus one taker summary row whose `taker` is the exchange itself (`is_taker_order`
+here, `is_taker_summary` in the Parquet); filter `NOT is_taker_order` to count each share once.
 
 ```sql
--- the ten makers with the most collateral filled
-SELECT maker, count(*) AS fills, sum(collateral) AS pusd_raw
+-- the ten makers with the most pUSD filled
+SELECT maker, count(*) AS fills, sum(usdc) AS usdc
 FROM fills WHERE NOT is_taker_order
-GROUP BY maker ORDER BY pusd_raw DESC LIMIT 10;
+GROUP BY maker ORDER BY usdc DESC LIMIT 10;
 ```
+
+Note: `shares` in `fills` used to be raw units; it is now human units. The raw pUSD amount is
+still `collateral`.
+
+## Verified
+
+Measured on 2026-12-13 with nuthatch 5.25.5 on Linux, against the two public endpoints in
+`nuthatch.toml`. One run each, not a benchmark.
+
+- `init --from` a local copy of this repo, then `dev --detach --wait-rows --backfill 300`,
+  returned with rows in 2.7 s in total, and `select * from fills limit 5` showed `BUY`/`SELL`
+  sides and prices between 0 and 1.
+- Cross-checked against `btc-updown-5m-1797158100.parquet` (3,115 V3 fills, blocks 98,967,385 to
+  98,968,605): joined on `tx_hash` and `log_index`, all 3,115 rows matched on side, shares,
+  token id, order hash, maker, taker, fee and the taker-summary flag, and price agreed to within
+  5e-7 (the Parquet rounds price to 6 decimals; this view does not round).
+
+## What it does not do
+
+- **No market names.** `token_id` and `conditionId` are onchain ids; question text and outcome
+  labels live in Polymarket's API.
+- **`exchange_v3` is a proxy.** Events from before its current implementation may use an earlier
+  ABI and are not decoded by this nest.
+- **Raw table amounts.** In the `*__order_filled` tables amounts are raw units (6 decimals).
+  `tokenId` is a full-width uint256, so use the text column: `tokenId_dec` is NULL.
+- The free drpc endpoint refuses JSON-RPC batches over 10, so `dev` narrows its timestamp batches
+  and says so in the log.

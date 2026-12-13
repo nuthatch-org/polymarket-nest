@@ -2,3 +2,6 @@ data/
 .admin-token
 nuthatch.redb
 segments/
+*.redb
+*.log
+.nuthatch/

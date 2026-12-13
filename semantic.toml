@@ -5,7 +5,7 @@
 schema_version = 1
 
 [nest]
-description = "Polymarket on Polygon: Conditional Tokens, the CTF and NegRisk exchanges, the NegRisk adapter and the Poly v2 exchange. Trades are in the `fills` and `matches` views; amounts are raw units with 6 decimals."
+description = "Polymarket on Polygon: Conditional Tokens, the V2 CTF and NegRisk exchanges, the NegRisk adapter and the V3 exchange. Trades are in the `fills` view (price, BUY/SELL side, human-unit shares and usdc) and the `matches` view; table amounts are raw units with 6 decimals."
 
 [table.ctf__approval_for_all]
 description = "`ApprovalForAll(address,address,bool)` events emitted by the `ctf` contract. (seeded from the ABI - edit semantic.toml to improve this)"
@@ -834,10 +834,10 @@ user = "The `user` address parameter. (seeded from the ABI - edit semantic.toml 
 reserved_words = ["user"]
 
 [view.fills]
-description = "One row per OrderFilled across the three exchanges. A match emits one row per maker order and one for the taker order (is_taker_order, where taker is the exchange itself). collateral is pUSD and shares are outcome tokens, both raw units with 6 decimals. token_id is a full-width uint256 kept as text."
+description = "One row per OrderFilled across the three exchanges (V2 CTF, V2 NegRisk, V3), with price and a readable side. A match emits one row per maker order plus one summary row for the taker order (is_taker_order, where taker is the exchange itself). Filter NOT is_taker_order to count each matched share once. Columns: venue: Short exchange name: exchange (V2 CTF), neg_risk_exchange (V2 NegRisk) or exchange_v3 (V3). exchange: Address of the exchange contract that emitted the event. version: Exchange version: v2 or v3. block_number: Polygon block number. block_timestamp: Block time, unix seconds. block_time: Block time as a UTC timestamp. log_index: Log index within the block; (tx_hash, log_index) identifies the event. tx_hash: Transaction hash. order_hash: Hash of the order that was filled. maker: Address that signed the filled order. taker: Counterparty address; the exchange contract itself on the taker summary row. side: The filled order's side: BUY (uint8 0, the maker pays pUSD for outcome tokens) or SELL (uint8 1, the maker sells outcome tokens for pUSD). token_id: Outcome token id, a full-width uint256 as text. price: pUSD per outcome token, a double between 0 and 1: collateral / shares (BUY: makerAmountFilled / takerAmountFilled, SELL: the reverse). NULL if shares is 0. shares: Outcome tokens filled, human units (raw / 1e6). usdc: pUSD paid or received, human units (raw / 1e6). collateral: pUSD paid or received, raw integer units (6 decimals); sums exactly. fee: Fee charged, raw integer units (6 decimals). is_taker_order: True on the taker summary row of a match (taker = exchange address)."
 
 [view.matches]
-description = "One row per OrdersMatched: a taker order and what it filled, from the taker's side. Count trades and volume here, not in fills, which carries both sides of each match."
+description = "One row per OrdersMatched: a taker order and what it filled, from the taker's side. Count trades and volume here, not in fills, which carries both sides of each match. side is BUY or SELL."
 
 [view.volume_hourly]
 description = "Matched taker orders and collateral (raw pUSD units, 6 decimals) per venue and hour. hour is the unix time the hour starts."
