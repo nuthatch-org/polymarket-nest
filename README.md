@@ -50,7 +50,9 @@ transfers) are raw tables only; they do not slow the two commands above.
   units), `collateral` and `fee` (raw integers, 6 decimals), `is_taker_order`.
 - `matches`: one row per `OrdersMatched`, a taker order and what it filled, with `side`
   `BUY`/`SELL` and raw `collateral` and `shares`. Count trades and volume here.
-- `volume_hourly`: matched orders and raw collateral per venue and hour.
+- `volume_hourly`: matched orders per venue and hour: `hour` (unix seconds), `matches`,
+  `collateral` (raw, 6 decimals), plus `usdc` (human units, as in `fills`) and `hour_time` (UTC
+  timestamp). To map a `token_id` to its market question, see `AGENTS.md`.
 
 ### How price and side are derived
 
