@@ -31,3 +31,7 @@ legacy V1 exchanges did, and they are not indexed. Question text is off-chain. `
 
 `condition_id` joins to `ctf__condition_preparation` and `ctf__condition_resolution`, but those
 tables only hold events inside your indexed window, so a short `--backfill` usually has none.
+
+## Traded volume
+
+For traded volume use `matches` or `volume_hourly` (taker side). Summing maker-side `fills` gives a higher number (452,470.57 vs 405,219.32 USDC in blocks 99378500-99378810) because complementary matches put the maker and taker on different tokens.

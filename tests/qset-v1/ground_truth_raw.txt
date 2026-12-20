@@ -1,0 +1,65 @@
+### SELECT count(*) AS trades FROM matches WHERE block_number BETWEEN 99378500 AND 99378810;
+ trades 
+--------
+ 10272  
+(1 row)
+
+### SELECT sum(collateral)/1e6 AS volume_usdc FROM matches WHERE block_number BETWEEN 99378500 AND 99378810;
+ volume_usdc   
+---------------
+ 405219.320014 
+(1 row)
+
+### SELECT venue, count(*) AS trades, sum(collateral)/1e6 AS volume_usdc FROM matches WHERE block_number BETWEEN 99378500 AND 99378810 GROUP BY venue ORDER BY volume_usdc DESC;
+ venue             | trades | volume_usdc   
+-------------------+--------+---------------
+ exchange_v3       | 9989   | 398819.953222 
+ exchange          | 187    | 3654.380234   
+ neg_risk_exchange | 96     | 2744.986558   
+(3 rows)
+
+### SELECT block_number, block_time, venue, side, price, shares, usdc, token_id, maker, tx_hash FROM fills WHERE NOT is_taker_order AND block_number BETWEEN 99378500 AND 99378810 ORDER BY usdc DESC, tx_hash, log_index LIMIT 1;
+ block_number | block_time           | venue       | side | price | shares  | usdc    | token_id                                                                    | maker                                      | tx_hash                                                            
+--------------+----------------------+-------------+------+-------+---------+---------+-----------------------------------------------------------------------------+--------------------------------------------+--------------------------------------------------------------------
+ 99378606     | 2026-12-20T13:30:33Z | exchange_v3 | BUY  | 0.54  | 13666.0 | 7379.64 | 767554570197708254390475050927106222575052151024956615973745891732734607361 | 0x0d530c144869e03178ccc59425abbc5931a1e4d8 | 0xf3b3fe3299c78f7d47cd362f2653cf04146f6fb0d319aed8b4a7b20f05dda86f 
+(1 row)
+
+### SELECT token_id, count(*) AS fills, sum(usdc) AS volume_usdc FROM fills WHERE NOT is_taker_order AND block_number BETWEEN 99378500 AND 99378810 GROUP BY token_id ORDER BY volume_usdc DESC LIMIT 3;
+ token_id                                                                    | fills | volume_usdc  
+-----------------------------------------------------------------------------+-------+--------------
+ 482942595478440330712390661819652575809101207581222112569818904610918629376 | 1700  | 39219.631262 
+ 463194995319864457685503040630170456267948696787186199774009658701355417600 | 145   | 18335.204682 
+ 474562968362009011882295897804201066880059372720019884110093241776651370496 | 554   | 17701.538453 
+(3 rows)
+
+### SELECT side, count(*) AS fills, sum(usdc) AS volume_usdc FROM fills WHERE NOT is_taker_order AND block_number BETWEEN 99378500 AND 99378810 GROUP BY side ORDER BY side;
+ side | fills | volume_usdc   
+------+-------+---------------
+ BUY  | 12907 | 407011.161905 
+ SELL | 2365  | 45459.406425  
+(2 rows)
+
+### SELECT count(DISTINCT maker) AS makers FROM fills WHERE NOT is_taker_order AND block_number BETWEEN 99378500 AND 99378810;
+ makers 
+--------
+ 1862   
+(1 row)
+
+### SELECT count(*) AS n FROM ctf__condition_preparation WHERE block_number BETWEEN 99378500 AND 99378810;
+ n 
+---
+ 1 
+(1 row)
+
+### SELECT count(*) AS all_rows, count(*) FILTER (WHERE is_taker_order) AS taker_rows, sum(usdc) AS usdc_all_rows FROM fills WHERE block_number BETWEEN 99378500 AND 99378810;
+ all_rows | taker_rows | usdc_all_rows 
+----------+------------+---------------
+ 25544    | 10272      | 857689.888344 
+(1 row)
+
+### SELECT min(block_number), max(block_number), min(block_time), max(block_time) FROM fills WHERE block_number BETWEEN 99378500 AND 99378810;
+ min(block_number) | max(block_number) | min(block_time)      | max(block_time)      
+-------------------+-------------------+----------------------+----------------------
+ 99378500          | 99378810          | 2026-12-20T13:27:54Z | 2026-12-20T13:35:39Z 
+(1 row)
+
