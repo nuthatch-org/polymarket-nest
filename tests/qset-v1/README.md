@@ -17,7 +17,7 @@ all sealed, so the answers do not move with the tip.
 99378810 with your own RPC, then:
 
 ```sh
-npx -y nuthatch-indexer sql --dir . "$(sed -n '3p' tests/qset-v1/queries.sql)"   # or run each query in queries.sql
+npx -y nuthatch-indexer sql --dir . "SELECT count(*) FROM matches WHERE block_number BETWEEN 99378500 AND 99378810"   # Q1; the rest are in queries.sql
 ```
 
 Compare with `ground_truth_raw.txt`: counts exact, USDC within 0.01. To test an agent, ask each
